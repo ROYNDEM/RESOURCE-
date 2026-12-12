@@ -19,6 +19,7 @@ import platform.UIKit.UIAlertController
 import platform.UIKit.UIAlertControllerStyleAlert
 import platform.UIKit.UIApplication
 import platform.UIKit.UIViewController
+import platform.UIKit.popoverPresentationController
 
 internal actual fun platformLog(level: String, tag: String, message: String, throwable: Throwable?) {
     val extra = throwable?.let { " | ${it.message}" } ?: ""
