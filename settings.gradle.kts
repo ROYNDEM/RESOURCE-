@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NGONG"
 include(":app")
+include(":composeApp")
