@@ -46,6 +46,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # The release iPhone build needs more memory than the project's 2 GB default
+      # (first .ipa build failed with "Java heap space"). This only applies on
+      # GitHub's Mac; the user-level file overrides gradle.properties there.
+      - name: Give Gradle more memory (CI only)
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+
       - name: Cache Kotlin/Native compiler
         uses: actions/cache@v4
         with:
