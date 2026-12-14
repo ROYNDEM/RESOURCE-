@@ -136,10 +136,21 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenExec>()
 // version in libs.versions.toml, because Compose 1.12's Android libraries need Android Gradle
 // Plugin 9.1 and compileSdk 37. Material 3 and the icons keep their own versions.
 val webComposeVersion = "1.12.2"
-configurations.matching { it.name.startsWith("wasmJs") }.configureEach {
+// The Skia graphics engine (Skiko) that Compose 1.12.2 is built against. Its JavaScript/wasm
+// runtime (skiko.mjs + skiko.wasm) MUST match, or the app fails to start with
+// "LinkError: import function ./skiko.mjs:... must be callable".
+val webSkikoVersion = "0.150.2"
+configurations.matching {
+    // wasmJs* = the web build; COMPOSE_SKIKO_JS_WASM_RUNTIME = the Compose plugin's own
+    // configuration that packs skiko.mjs/skiko.wasm into the website.
+    it.name.startsWith("wasmJs") || it.name == "COMPOSE_SKIKO_JS_WASM_RUNTIME"
+}.configureEach {
     resolutionStrategy.eachDependency {
         val group = requested.group
-        if (group.startsWith("org.jetbrains.compose.") &&
+        if (group == "org.jetbrains.skiko") {
+            useVersion(webSkikoVersion)
+            because("must match the Skiko that Compose $webComposeVersion uses")
+        } else if (group.startsWith("org.jetbrains.compose.") &&
             group != "org.jetbrains.compose.material3" &&
             group != "org.jetbrains.compose.material" &&
             // Internal helper libraries have their own version numbers; Compose 1.12.2 pulls
