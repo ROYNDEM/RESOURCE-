@@ -29,6 +29,10 @@ interface FileSharer {
 @Composable
 expect fun rememberFileSharer(): FileSharer
 
+/** Opens the system share sheet for plain text (e.g. sharing the verse of the day). */
+@Composable
+expect fun rememberTextSharer(): (String) -> Unit
+
 /**
  * Material You wallpaper-based colors (Android 12+ only). Returns null where not
  * available, e.g. on iOS or older Android, so the brand colors are used instead.

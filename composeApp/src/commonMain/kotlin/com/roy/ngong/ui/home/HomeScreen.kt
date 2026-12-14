@@ -2,10 +2,6 @@ package com.roy.ngong.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.*
@@ -23,13 +20,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.roy.ngong.platform.rememberShowMessage
+import com.roy.ngong.platform.rememberTextSharer
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -39,6 +41,11 @@ import com.roy.ngong.resources.citam_logo
 import com.roy.ngong.navigation.AppDestinations
 import com.roy.ngong.ui.admin.AppDataViewModel
 import com.roy.ngong.ui.admin.AuthViewModel
+import com.roy.ngong.ui.calendar.CalendarViewModel
+import com.roy.ngong.ui.components.StatTile
+import com.roy.ngong.ui.pending.PendingSubmissionsViewModel
+import com.roy.ngong.ui.resource.viewmodel.ResourceViewModel
+import com.roy.ngong.util.AppDates
 // import com.roy.ngong.ui.dvbs.DVBSScreen
 // import com.roy.ngong.ui.dvbs.DVBSViewModel
 import androidx.compose.foundation.pager.HorizontalPager
@@ -54,6 +61,9 @@ fun HomeScreen(
     navController: NavController,
     appDataViewModel: AppDataViewModel,
     authViewModel: AuthViewModel,
+    pendingViewModel: PendingSubmissionsViewModel,
+    calendarViewModel: CalendarViewModel,
+    resourceViewModel: ResourceViewModel,
     onLogout: () -> Unit,
     onProfileClick: () -> Unit,
     isDarkMode: Boolean,
@@ -63,20 +73,28 @@ fun HomeScreen(
     onNavigateToDVBSResourceEntry: (String?) -> Unit = {},
     onNavigateToDVBSRegistrationEntry: (String?) -> Unit = {}
 ) {
-    val primaryColor = Color(0xFFC62828)
-    val lightModeBackground = Color(0xFFF0F0F0)
-    val darkModeBackground = Color.Black
-    val lightModeSurface = Color.White
-    val darkModeSurface = Color(0xFF212121)
-    val drawerBackground = if (isDarkMode) darkModeSurface else lightModeBackground
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val drawerBackground = MaterialTheme.colorScheme.background
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val showMessage = rememberShowMessage()
+    val shareText = rememberTextSharer()
+    @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
 
     // Observe User Role and Admin Status from AuthViewModel
     val userRole by authViewModel.userRole.collectAsState()
     val isAdmin by authViewModel.isAdmin.collectAsState()
+    val nickname by authViewModel.nickname.collectAsState()
+    val pendingLogs by pendingViewModel.pendingLogs.collectAsState(initial = emptyList())
+    val eventsByDate by calendarViewModel.events.collectAsState()
+    val dateTotals by resourceViewModel.dateTotals.collectAsState()
+    val logsByDate by resourceViewModel.logsByDate.collectAsState()
+
+    // Only admins can read everyone's submitted logs, so only they get the Sunday summary.
+    LaunchedEffect(isAdmin) {
+        if (isAdmin) resourceViewModel.startListeningForLogs()
+    }
 
     var isRefreshing by remember { mutableStateOf(false) }
     // val dvbsViewModel: DVBSViewModel = viewModel()
@@ -85,13 +103,24 @@ fun HomeScreen(
         scope.launch {
             isRefreshing = true
             // dvbsViewModel.startListening()
-            // appDataViewModel listener is automatic, but we can't easily "force" it without more complex logic
-            // or re-initializing the ViewModel, but snapshot listeners are usually fine.
+            if (isAdmin) resourceViewModel.startListeningForLogs()
             delay(1000)
             isRefreshing = false
         }
         Unit // Return Unit to satisfy type requirements
     }
+
+    // Next upcoming event (today or later).
+    val today = remember { AppDates.today() }
+    val nextEvent = remember(eventsByDate) {
+        eventsByDate.entries
+            .mapNotNull { (date, events) -> AppDates.parseIsoOrNull(date)?.let { it to events } }
+            .filter { it.first >= today }
+            .minByOrNull { it.first }
+            ?.let { (date, events) -> date to events.first() }
+    }
+    // Most recent date with submitted attendance (admins).
+    val latestDate = dateTotals.keys.maxOrNull()
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -157,24 +186,15 @@ fun HomeScreen(
                 }
             },
             floatingActionButton = {
-                // AnimatedVisibility(
-                //     visible = pagerState.currentPage == 0,
-                //     enter = scaleIn() + fadeIn(),
-                //     exit = scaleOut() + fadeOut()
-                // ) {
-                    FloatingActionButton(
-                        onClick = { navController.navigate(AppDestinations.RESOURCE_ENTRY_ROUTE) },
-                        containerColor = primaryColor
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Add resource entry",
-                            tint = Color.White
-                        )
-                    }
-                // }
+                ExtendedFloatingActionButton(
+                    onClick = onNavigateToEntry,
+                    containerColor = primaryColor,
+                    contentColor = Color.White,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("New entry") }
+                )
             },
-            containerColor = if (isDarkMode) darkModeBackground else lightModeBackground
+            containerColor = MaterialTheme.colorScheme.background
         ) { paddingValues ->
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -190,25 +210,84 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(16.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(20.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                InfoCard(
-                                    title = "Verse of the Day",
-                                    content = data.verseOfTheDay,
-                                    icon = Icons.Default.Book,
-                                    isDarkMode = isDarkMode,
-                                    surfaceColor = if (isDarkMode) darkModeSurface else lightModeSurface
+                                GreetingCard(name = nickname)
+
+                                if (pendingLogs.isNotEmpty()) {
+                                    PendingBanner(count = pendingLogs.size, onReview = onNavigateToPending)
+                                }
+
+                                QuickActions(
+                                    isAdmin = isAdmin,
+                                    onNewEntry = onNavigateToEntry,
+                                    onCalendar = { navController.navigate(AppDestinations.CALENDAR_ROUTE) },
+                                    onEntries = onNavigateToPending,
+                                    onReports = { navController.navigate(AppDestinations.ADMIN_REPORTS_LIST_ROUTE) }
                                 )
 
-                                InfoCard(
-                                    title = "Announcements",
-                                    content = data.announcement,
-                                    icon = Icons.Default.Campaign,
-                                    isDarkMode = isDarkMode,
-                                    surfaceColor = if (isDarkMode) darkModeSurface else lightModeSurface
+                                if (isAdmin && latestDate != null) {
+                                    val classesReported = logsByDate[latestDate]?.size ?: 0
+                                    val dateLabel = AppDates.parseIsoOrNull(latestDate)?.let { AppDates.relativeDay(it) } ?: latestDate
+                                    Text(
+                                        "Latest attendance · $dateLabel",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        StatTile(
+                                            value = (dateTotals[latestDate] ?: 0).toString(),
+                                            label = "Children attended",
+                                            icon = Icons.Default.Groups,
+                                            modifier = Modifier.weight(1f).clickable {
+                                                resourceViewModel.loadReportForDate(latestDate)
+                                                navController.navigate(AppDestinations.reportDetailRoute(latestDate))
+                                            }
+                                        )
+                                        StatTile(
+                                            value = classesReported.toString(),
+                                            label = "Class reports",
+                                            icon = Icons.Default.School,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+
+                                if (data.verseOfTheDay.isNotBlank()) {
+                                    InfoCard(
+                                        title = "Verse of the Day",
+                                        content = data.verseOfTheDay,
+                                        icon = Icons.Default.MenuBook,
+                                        isDarkMode = isDarkMode,
+                                        surfaceColor = MaterialTheme.colorScheme.surface,
+                                        onCopy = {
+                                            clipboard.setText(AnnotatedString(data.verseOfTheDay))
+                                            showMessage("Verse copied")
+                                        },
+                                        onShare = { shareText(data.verseOfTheDay) }
+                                    )
+                                }
+
+                                if (data.announcement.isNotBlank()) {
+                                    InfoCard(
+                                        title = "Announcements",
+                                        content = data.announcement,
+                                        icon = Icons.Default.Campaign,
+                                        isDarkMode = isDarkMode,
+                                        surfaceColor = MaterialTheme.colorScheme.surface
+                                    )
+                                }
+
+                                NextEventCard(
+                                    nextEvent = nextEvent?.let { (date, event) -> Triple(event.title, AppDates.relativeDay(date), AppDates.formatFull(date)) },
+                                    onOpenCalendar = { navController.navigate(AppDestinations.CALENDAR_ROUTE) }
                                 )
+
+                                // Room for the floating "New entry" button so it doesn't cover the last card.
+                                Spacer(modifier = Modifier.height(72.dp))
 
                                 /* Box(
                                     modifier = Modifier
@@ -237,6 +316,147 @@ fun HomeScreen(
                 //    }
                 // }
             }
+        }
+    }
+}
+
+/** "Good morning, Rodney" over a red gradient, with today's date. */
+@Composable
+private fun GreetingCard(name: String) {
+    val primary = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.linearGradient(listOf(primary, Color(0xFF8E0000))),
+                RoundedCornerShape(24.dp)
+            )
+            .padding(20.dp)
+    ) {
+        Column {
+            Text(
+                text = AppDates.greeting() + if (name.isNotBlank()) "," else "",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White.copy(alpha = 0.9f)
+            )
+            if (name.isNotBlank()) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = AppDates.formatFull(AppDates.today()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+    }
+}
+
+/** Reminder that entries are saved on the phone but not yet sent. */
+@Composable
+private fun PendingBanner(count: Int, onReview: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onReview)
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.CloudUpload, contentDescription = null, tint = Color(0xFFE65100))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (count == 1) "1 entry waiting" else "$count entries waiting",
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF5D2E00)
+                )
+                Text(
+                    "Saved on this phone. Review and submit them.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF5D2E00).copy(alpha = 0.8f)
+                )
+            }
+            TextButton(onClick = onReview) { Text("Review", color = Color(0xFFE65100), fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** Row of shortcut buttons. */
+@Composable
+private fun QuickActions(
+    isAdmin: Boolean,
+    onNewEntry: () -> Unit,
+    onCalendar: () -> Unit,
+    onEntries: () -> Unit,
+    onReports: () -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        QuickAction("New entry", Icons.AutoMirrored.Filled.NoteAdd, onNewEntry, Modifier.weight(1f))
+        QuickAction("Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.weight(1f))
+        if (isAdmin) {
+            QuickAction("Reports", Icons.Default.BarChart, onReports, Modifier.weight(1f))
+        } else {
+            QuickAction("Entries", Icons.AutoMirrored.Filled.Assignment, onEntries, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun QuickAction(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = modifier
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** The next calendar event, or a hint that nothing is scheduled. */
+@Composable
+private fun NextEventCard(nextEvent: Triple<String, String, String>?, onOpenCalendar: () -> Unit) {
+    Card(
+        onClick = onOpenCalendar,
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Event, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Next event", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                if (nextEvent != null) {
+                    val (title, relative, full) = nextEvent
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("$relative · $full", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                } else {
+                    Text("Nothing scheduled yet", style = MaterialTheme.typography.titleMedium)
+                    Text("Open the calendar to see past events", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                }
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null)
         }
     }
 }
@@ -590,8 +810,8 @@ private fun DrawerButton(
 }
 
 /**
- * Card that expands in place to reveal full content instead of a
- * clickable surface that did nothing. Chevron rotates to signal state.
+ * Card that expands in place to reveal full content. Chevron rotates to signal state.
+ * Optional Copy / Share buttons (used for the Verse of the Day).
  */
 @Composable
 private fun InfoCard(
@@ -599,24 +819,31 @@ private fun InfoCard(
     content: String,
     icon: ImageVector,
     isDarkMode: Boolean,
-    surfaceColor: Color
+    surfaceColor: Color,
+    onCopy: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val contentColor = if (isDarkMode) Color.White else Color.Black
+    val contentColor = MaterialTheme.colorScheme.onSurface
     val chevronRotation by animateFloatAsState(targetValue = if (expanded) 180f else 0f, label = "infoCardChevron")
 
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = surfaceColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { expanded = !expanded }
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = title, modifier = Modifier.size(36.dp), tint = contentColor)
-                Spacer(modifier = Modifier.width(16.dp))
+                Box(
+                    Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(modifier = Modifier.width(14.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
@@ -637,19 +864,38 @@ private fun InfoCard(
             Text(
                 text = content,
                 style = MaterialTheme.typography.bodyLarge,
-                color = contentColor.copy(alpha = 0.8f),
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-                overflow = if (expanded) androidx.compose.ui.text.style.TextOverflow.Clip
-                else androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                color = contentColor.copy(alpha = 0.85f),
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis
             )
 
-            AnimatedVisibility(visible = !expanded && content.length > 80) {
+            AnimatedVisibility(visible = !expanded && content.length > 120) {
                 Text(
                     text = "Tap to read more",
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.5f),
                     modifier = Modifier.padding(top = 6.dp)
                 )
+            }
+
+            if (onCopy != null || onShare != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onCopy != null) {
+                        AssistChip(
+                            onClick = onCopy,
+                            label = { Text("Copy") },
+                            leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                    }
+                    if (onShare != null) {
+                        AssistChip(
+                            onClick = onShare,
+                            label = { Text("Share") },
+                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                    }
+                }
             }
         }
     }

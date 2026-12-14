@@ -1,21 +1,28 @@
 package com.roy.ngong
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
@@ -23,11 +30,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import androidx.savedstate.read
 import com.roy.ngong.navigation.AppDestinations
+import com.roy.ngong.platform.AppSettings
+import com.roy.ngong.platform.ThemeMode
 import com.roy.ngong.resources.Res
 import com.roy.ngong.resources.citam_logo
 import com.roy.ngong.ui.SplashScreen
@@ -51,6 +61,9 @@ import com.roy.ngong.ui.resource.viewmodel.ResourceViewModel
 import com.roy.ngong.ui.theme.NGONGTheme
 import org.jetbrains.compose.resources.painterResource
 
+/** One tab of the bottom navigation bar. */
+private data class BottomTab(val route: String, val selectedOn: String, val label: String, val icon: ImageVector)
+
 /**
  * The whole app, shared by Android (MainActivity) and iOS (MainViewController).
  *
@@ -59,17 +72,81 @@ import org.jetbrains.compose.resources.painterResource
  */
 @Composable
 fun App(onGoogleSignInClick: (() -> Unit)? = null) {
-    var isDarkMode by remember { mutableStateOf(false) }
-    val onThemeToggle = { isDarkMode = !isDarkMode }
+    // Appearance: follows the phone's setting unless the user picked Light or Dark.
+    val themeMode by AppSettings.themeMode.collectAsState()
+    val isDarkMode = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val onThemeToggle = { AppSettings.setThemeMode(if (isDarkMode) ThemeMode.LIGHT else ThemeMode.DARK) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val navController = rememberNavController()
+    val authViewModel: AuthViewModel = viewModel()
+    val pendingViewModel: PendingSubmissionsViewModel = viewModel()
+    val isAdmin by authViewModel.isAdmin.collectAsState()
+    val pendingLogs by pendingViewModel.pendingLogs.collectAsState(initial = emptyList())
+
+    val tabs = buildList {
+        add(BottomTab(AppDestinations.HOME_SCREEN_ROUTE, AppDestinations.HOME_SCREEN_ROUTE, "Home", Icons.Default.Home))
+        add(BottomTab(AppDestinations.CALENDAR_ROUTE, AppDestinations.CALENDAR_ROUTE, "Calendar", Icons.Default.CalendarMonth))
+        add(BottomTab(AppDestinations.RESOURCE_EDIT_ROUTE, AppDestinations.RESOURCE_EDIT_ROUTE, "Entries", Icons.AutoMirrored.Filled.Assignment))
+        if (isAdmin) add(BottomTab("admin_flow", AppDestinations.ADMIN_DASHBOARD_ROUTE, "Admin", Icons.Default.AdminPanelSettings))
+        add(BottomTab(AppDestinations.PROFILE_ROUTE, AppDestinations.PROFILE_ROUTE, "Profile", Icons.Default.Person))
+    }
+    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    val showBottomBar = tabs.any { it.selectedOn == currentRoute }
 
     NGONGTheme(darkTheme = isDarkMode) {
         Scaffold(
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (showBottomBar) {
+                    NavigationBar {
+                        tabs.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentRoute == tab.selectedOn,
+                                onClick = {
+                                    if (currentRoute != tab.selectedOn) {
+                                        navController.navigate(tab.route) {
+                                            popUpTo(AppDestinations.HOME_SCREEN_ROUTE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                },
+                                icon = {
+                                    if (tab.route == AppDestinations.RESOURCE_EDIT_ROUTE && pendingLogs.isNotEmpty()) {
+                                        BadgedBox(badge = { Badge { Text(pendingLogs.size.toString()) } }) {
+                                            Icon(tab.icon, contentDescription = tab.label)
+                                        }
+                                    } else {
+                                        Icon(tab.icon, contentDescription = tab.label)
+                                    }
+                                },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                )
+                            )
+                        }
+                    }
+                }
+            },
+            // Each screen draws its own top bar and handles the status bar itself; letting this
+            // outer Scaffold pad for it too caused the empty band at the top of every screen.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
             AppNavigator(
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+                navController = navController,
+                authViewModel = authViewModel,
+                pendingViewModel = pendingViewModel,
                 isDarkMode = isDarkMode,
+                themeMode = themeMode,
                 onThemeToggle = onThemeToggle,
                 snackbarHostState = snackbarHostState,
                 onGoogleSignInClick = onGoogleSignInClick
@@ -82,21 +159,28 @@ fun App(onGoogleSignInClick: (() -> Unit)? = null) {
 @Composable
 fun AppNavigator(
     modifier: Modifier = Modifier,
+    navController: NavHostController,
+    authViewModel: AuthViewModel,
+    pendingViewModel: PendingSubmissionsViewModel,
     isDarkMode: Boolean,
+    themeMode: ThemeMode,
     onThemeToggle: () -> Unit,
     snackbarHostState: SnackbarHostState,
     onGoogleSignInClick: (() -> Unit)?
 ) {
-    val navController = rememberNavController()
-
     // --- VIEW MODELS ---
     val resourceViewModel: ResourceViewModel = viewModel()
     val appDataViewModel: AppDataViewModel = viewModel()
-    val authViewModel: AuthViewModel = viewModel()
-    val pendingViewModel: PendingSubmissionsViewModel = viewModel()
     val calendarViewModel: CalendarViewModel = viewModel()
-    
+
     val userRole by authViewModel.userRole.collectAsState()
+
+    val logout: () -> Unit = {
+        authViewModel.logout()
+        navController.navigate(AppDestinations.LOGIN_ROUTE) {
+            popUpTo(0)
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -113,7 +197,7 @@ fun AppNavigator(
 
         composable(AppDestinations.LOGIN_ROUTE) {
             LoginScreen(
-                navController = navController, 
+                navController = navController,
                 onGoogleSignInClick = onGoogleSignInClick,
                 authViewModel = authViewModel
             )
@@ -124,20 +208,18 @@ fun AppNavigator(
                 navController = navController,
                 appDataViewModel = appDataViewModel,
                 authViewModel = authViewModel,
-                onLogout = {
-                    authViewModel.logout()
-                    navController.navigate(AppDestinations.LOGIN_ROUTE) {
-                        popUpTo(0)
-                    }
-                },
+                pendingViewModel = pendingViewModel,
+                calendarViewModel = calendarViewModel,
+                resourceViewModel = resourceViewModel,
+                onLogout = logout,
                 onProfileClick = { navController.navigate(AppDestinations.PROFILE_ROUTE) },
                 onNavigateToPending = { navController.navigate(AppDestinations.RESOURCE_EDIT_ROUTE) },
                 onNavigateToEntry = { navController.navigate(AppDestinations.RESOURCE_ENTRY_ROUTE) },
-                onNavigateToDVBSResourceEntry = { id: String? -> 
-                    navController.navigate(AppDestinations.dvbsResourceEntryRoute(id)) 
+                onNavigateToDVBSResourceEntry = { id: String? ->
+                    navController.navigate(AppDestinations.dvbsResourceEntryRoute(id))
                 },
                 onNavigateToDVBSRegistrationEntry = { id: String? ->
-                    navController.navigate(AppDestinations.dvbsRegistrationEntryRoute(id)) 
+                    navController.navigate(AppDestinations.dvbsRegistrationEntryRoute(id))
                 },
                 isDarkMode = isDarkMode,
                 onThemeToggle = onThemeToggle
@@ -145,15 +227,25 @@ fun AppNavigator(
         }
 
         composable(AppDestinations.PROFILE_ROUTE) {
-            // You will need to create this ProfileScreen composable
-            ProfileScreen(navController = navController)
+            ProfileScreen(
+                authViewModel = authViewModel,
+                themeMode = themeMode,
+                onThemeModeChange = { AppSettings.setThemeMode(it) },
+                onLogout = logout
+            )
         }
 
         composable(AppDestinations.RESOURCE_ENTRY_ROUTE) {
             ResourceEntryScreen(
                 pendingViewModel = pendingViewModel,
+                authViewModel = authViewModel,
                 snackbarHostState = snackbarHostState,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onOpenPending = {
+                    navController.navigate(AppDestinations.RESOURCE_EDIT_ROUTE) {
+                        popUpTo(AppDestinations.HOME_SCREEN_ROUTE)
+                    }
+                }
             )
         }
 
@@ -276,16 +368,17 @@ fun AppNavigator(
                 pendingViewModel = pendingViewModel,
                 resourceViewModel = resourceViewModel,
                 snackbarHostState = snackbarHostState,
-                onNavigateBack = { navController.popBackStack() }
+                onAddEntry = { navController.navigate(AppDestinations.RESOURCE_ENTRY_ROUTE) }
             )
         }
         composable(AppDestinations.CALENDAR_ROUTE) {
             CalendarScreen(
                 navController = navController,
                 calendarViewModel = calendarViewModel,
+                authViewModel = authViewModel
             )
         }
-        
+
         composable(route = AppDestinations.ADMIN_ADD_ENTRY_ROUTE) {
             // Use the correct, existing screen and ViewModel
             AddEditEventScreen(
@@ -315,47 +408,37 @@ fun AppNavigator(
         // --- Admin Navigation Graph ---
         adminNavGraph(
             navController = navController,
-            // startDestination is no longer passed from here
             resourceViewModel = resourceViewModel,
             appDataViewModel = appDataViewModel,
             authViewModel = authViewModel,
             isDarkMode = isDarkMode,
-            onThemeToggle = onThemeToggle
+            onThemeToggle = onThemeToggle,
+            onLogout = logout
         )
     }
 }
 
 fun NavGraphBuilder.adminNavGraph(
     navController: NavHostController,
-    // The startDestination is now fixed and doesn't need to be a parameter
-    // startDestination: String,
     resourceViewModel: ResourceViewModel,
     appDataViewModel: AppDataViewModel,
     authViewModel: AuthViewModel,
     isDarkMode: Boolean,
-    onThemeToggle: () -> Unit
+    onThemeToggle: () -> Unit,
+    onLogout: () -> Unit
 ) {
-    // The start destination for the admin flow is now ALWAYS the dashboard.
+    // The start destination for the admin flow is ALWAYS the dashboard.
     navigation(startDestination = AppDestinations.ADMIN_DASHBOARD_ROUTE, route = "admin_flow") {
-
-        // --- DELETED ADMIN_LOGIN_ROUTE COMPOSABLE ---
-
-        // --- DELETED ADMIN_SIGN_UP_ROUTE COMPOSABLE ---
 
         composable(AppDestinations.ADMIN_DASHBOARD_ROUTE) {
             AdminDashboardScreen(
                 navController = navController,
                 authViewModel = authViewModel,
-                onLogout = {
-                    authViewModel.logout()
-                    // Navigate back to the single login screen
-                    navController.navigate(AppDestinations.LOGIN_ROUTE) {
-                        popUpTo(0) // Clear the entire back stack
-                    }
-                },
+                resourceViewModel = resourceViewModel,
+                onLogout = onLogout,
                 isDarkMode = isDarkMode,
                 onThemeToggle = onThemeToggle,
-                onProfileClick = { /* Can be implemented later */ }
+                onProfileClick = { navController.navigate(AppDestinations.PROFILE_ROUTE) }
             )
         }
         composable(AppDestinations.ADMIN_MANAGE_CONTROLS_ROUTE) {
@@ -372,7 +455,7 @@ fun NavGraphBuilder.adminNavGraph(
                 onNavigateBack = { navController.popBackStack() }
             )
         }
-        
+
         composable(AppDestinations.ADMIN_INVENTORY_ROUTE) {
             AdminInventoryScreen(
                 resourceViewModel = resourceViewModel,

@@ -203,7 +203,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
-                        colors = ButtonDefaults.elevatedButtonColors(containerColor = Color(0xFFD32F2F)),
+                        colors = ButtonDefaults.elevatedButtonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White),
                         shape = RoundedCornerShape(48.dp),
                         elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 8.dp, pressedElevation = 4.dp)
                     ) {

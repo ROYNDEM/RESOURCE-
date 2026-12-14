@@ -18,25 +18,31 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
+import com.roy.ngong.ui.components.BrandTopBar
 import androidx.compose.runtime.collectAsState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditEventScreen(
     navController: NavController,
-    dateString: String, // Will be "new_event" or a specific date like "2024-11-13"
+    // "new_event", a date like "2024-11-13" (add on that date / edit its first event),
+    // or "2024-11-13~<eventId>" to edit one specific event.
+    dateString: String,
     calendarViewModel: CalendarViewModel = viewModel()
 ) {
-    val isNewEvent = dateString == "new_event"
+    val eventId = dateString.substringAfter('~', "").ifBlank { null }
+    val datePart = dateString.substringBefore('~')
+    val isNewEvent = datePart == "new_event"
 
     val initialDate = if (isNewEvent) {
         AppDates.today()
     } else {
-        AppDates.parseIsoOrNull(dateString) ?: AppDates.today() // Fallback to today if parsing fails
+        AppDates.parseIsoOrNull(datePart) ?: AppDates.today() // Fallback to today if parsing fails
     }
 
     val existingEvent = if (!isNewEvent) {
-        calendarViewModel.events.collectAsState().value[dateString]?.firstOrNull()
+        val dayEvents = calendarViewModel.events.collectAsState().value[datePart].orEmpty()
+        if (eventId != null) dayEvents.firstOrNull { it.id == eventId } else dayEvents.firstOrNull()
     } else {
         null
     }
@@ -50,16 +56,7 @@ fun AddEditEventScreen(
     val formattedDisplayDate = AppDates.formatLong(selectedDate)
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(screenTitle) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
-                }
-            )
-        }
+        topBar = { BrandTopBar(title = screenTitle, onBack = { navController.popBackStack() }) }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -127,8 +124,9 @@ fun AddEditEventScreen(
                     if (existingEvent == null) {
                         calendarViewModel.addEvent(title.trim(), description.trim(), dateToSave)
                     } else {
-                        // Assuming you will add an updateEvent function to your ViewModel
-                        // calendarViewModel.updateEvent(existingEvent.copy(title = title.trim(), description = description.trim(), date = dateToSave))
+                        calendarViewModel.updateEvent(
+                            existingEvent.copy(title = title.trim(), description = description.trim())
+                        )
                     }
 
                     navController.popBackStack()

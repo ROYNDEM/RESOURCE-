@@ -74,4 +74,15 @@ actual fun rememberFileSharer(): FileSharer = remember {
 }
 
 @Composable
+actual fun rememberTextSharer(): (String) -> Unit = remember {
+    { text: String ->
+        topViewController()?.let { presenter ->
+            val shareSheet = UIActivityViewController(activityItems = listOf(text), applicationActivities = null)
+            shareSheet.popoverPresentationController?.sourceView = presenter.view
+            presenter.presentViewController(shareSheet, animated = true, completion = null)
+        }
+    }
+}
+
+@Composable
 actual fun platformDynamicColorScheme(darkTheme: Boolean): ColorScheme? = null

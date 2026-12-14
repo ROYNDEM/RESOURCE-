@@ -34,6 +34,8 @@ object AppDestinations {
     }
 
     fun addEditEventRoute(date: String): String {
-        return "admin_add_event/$date"
+        // Must match ADD_EDIT_EVENT_ROUTE ("add_edit_event/{dateString}"); the old
+        // "admin_add_event/..." address had no screen and crashed the app.
+        return "add_edit_event/$date"
     }
 }

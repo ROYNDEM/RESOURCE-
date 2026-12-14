@@ -3,62 +3,64 @@ package com.roy.ngong.ui.resource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import com.roy.ngong.data.ChurchOptions
 import com.roy.ngong.data.ClassSessionLog
+import com.roy.ngong.platform.AppSettings
+import com.roy.ngong.ui.admin.AuthViewModel
+import com.roy.ngong.ui.components.BrandTopBar
+import com.roy.ngong.ui.components.ChoiceChips
+import com.roy.ngong.ui.components.DatePickerField
+import com.roy.ngong.ui.components.NumberStepperField
+import com.roy.ngong.ui.components.PrimaryButton
+import com.roy.ngong.ui.components.SectionLabel
 import com.roy.ngong.ui.pending.PendingSubmissionsViewModel
-import kotlinx.coroutines.launch
 import com.roy.ngong.util.AppDates
-import kotlin.time.Instant
+import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
 
-@Suppress("DEPRECATION")
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Form for one class session. Saves to the phone first ("pending"); the entry is sent
+ * to the database from the Entries screen, exactly as before.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ResourceEntryScreen(
     modifier: Modifier = Modifier,
     pendingViewModel: PendingSubmissionsViewModel,
+    authViewModel: AuthViewModel,
     snackbarHostState: SnackbarHostState,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onOpenPending: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val auth = FirebaseAuth.getInstance()
-    val firestore = FirebaseFirestore.getInstance()
+    val nickname by authViewModel.nickname.collectAsState()
 
-    var serviceName by rememberSaveable { mutableStateOf("") }
-    var className by rememberSaveable { mutableStateOf("") }
+    // Service and class start from the last ones used on this phone.
+    var serviceName by rememberSaveable { mutableStateOf(AppSettings.lastService) }
+    var className by rememberSaveable { mutableStateOf(AppSettings.lastClass) }
     var teacherNames by rememberSaveable { mutableStateOf("") }
     var teacherHelpers by rememberSaveable { mutableStateOf("") }
-    var attendeeCountString by rememberSaveable { mutableStateOf("") }
-    val initialDate = AppDates.todayIso()
-    var sessionDateString by rememberSaveable { mutableStateOf(initialDate) }
+    var attendeeCount by rememberSaveable { mutableStateOf<Int?>(null) }
+    var sessionDateString by rememberSaveable { mutableStateOf(AppDates.todayIso()) }
     var submittedBy by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        val userId = auth.currentUser?.uid
-        if (userId != null) {
-            firestore.collection("users").document(userId).get()
-                .addOnSuccessListener { document ->
-                    if (document != null && document.exists()) {
-                        submittedBy = document.getString("nickname") ?: ""
-                    }
-                }
-        }
+    // Fill "Submitted By" from the profile name (once it's known), unless already typed.
+    LaunchedEffect(nickname) {
+        if (submittedBy.isBlank() && nickname.isNotBlank()) submittedBy = nickname
     }
+
+    var recentTeachers by remember { mutableStateOf(AppSettings.recentTeachers) }
+    var recentHelpers by remember { mutableStateOf(AppSettings.recentHelpers) }
 
     var serviceNameError by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionDateError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -66,22 +68,20 @@ fun ResourceEntryScreen(
     var attendeeCountError by rememberSaveable { mutableStateOf<String?>(null) }
     var submittedByError by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var serviceExpanded by remember { mutableStateOf(false) }
-    var classExpanded by remember { mutableStateOf(false) }
+    fun splitNames(text: String) = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-    val serviceOptions = listOf("First Service", "Second Service")
-    val classOptions = listOf(
-        "Playgroup", "PP1", "PP2", "Grade 1", "Grade 2", "Grade 3",
-        "Grade 4", "Grade 5", "Grade 6", "Grade 7", "Grade 8"
-    )
+    /** Adds [name] to a comma-separated list if it isn't there yet. */
+    fun addName(current: String, name: String): String {
+        val names = splitNames(current)
+        return if (names.any { it.equals(name, ignoreCase = true) }) current else (names + name).joinToString(", ")
+    }
 
+    // After saving, keep service and date (often several classes per service) and clear the rest.
     fun clearForm() {
-        serviceName = ""
-        sessionDateString = AppDates.todayIso()
         className = ""
         teacherNames = ""
         teacherHelpers = ""
-        attendeeCountString = ""
+        attendeeCount = null
         serviceNameError = null
         sessionDateError = null
         classNameError = null
@@ -90,21 +90,11 @@ fun ResourceEntryScreen(
     }
 
     fun validateFields(): Boolean {
-        serviceNameError = if (serviceName.isBlank()) "Service cannot be empty" else null
-        sessionDateError = if (sessionDateString.isBlank()) {
-            "Date cannot be empty"
-        } else if (!sessionDateString.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
-            "Invalid date format (YYYY-MM-DD)"
-        } else {
-            null
-        }
-        classNameError = if (className.isBlank()) "Class name cannot be empty" else null
-        attendeeCountError = when {
-            attendeeCountString.isBlank() -> "Attendee count cannot be empty"
-            attendeeCountString.toIntOrNull() == null -> "Invalid number for attendees"
-            else -> null
-        }
-        submittedByError = if (submittedBy.isBlank()) "Submitted by cannot be empty" else null
+        serviceNameError = if (serviceName.isBlank()) "Pick a service" else null
+        sessionDateError = if (AppDates.parseIsoOrNull(sessionDateString) == null) "Pick a date" else null
+        classNameError = if (className.isBlank()) "Pick a class" else null
+        attendeeCountError = if (attendeeCount == null) "Enter the number of attendees" else null
+        submittedByError = if (submittedBy.isBlank()) "Enter your name" else null
 
         return serviceNameError == null &&
                 sessionDateError == null &&
@@ -114,253 +104,190 @@ fun ResourceEntryScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Resource Entry") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                }
-            )
-        }
+        topBar = { BrandTopBar(title = "New Entry", onBack = onNavigateBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Column(
             modifier = modifier
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ExposedDropdownMenuBox(
-                expanded = serviceExpanded,
-                onExpandedChange = { serviceExpanded = !serviceExpanded },
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            FormCard {
+                SectionLabel("Service")
+                ChoiceChips(
+                    options = ChurchOptions.services,
+                    selected = serviceName,
+                    onSelect = { serviceName = it; serviceNameError = null }
+                )
+                ErrorText(serviceNameError)
+
+                Spacer(Modifier.height(6.dp))
+                DatePickerField(
+                    label = "Date",
+                    isoDate = sessionDateString,
+                    onDateChange = { sessionDateString = it; sessionDateError = null },
+                    isError = sessionDateError != null
+                )
+                ErrorText(sessionDateError)
+            }
+
+            FormCard {
+                SectionLabel("Class / group")
+                ChoiceChips(
+                    options = ChurchOptions.classes,
+                    selected = className,
+                    onSelect = { className = it; classNameError = null }
+                )
+                ErrorText(classNameError)
+            }
+
+            FormCard {
+                SectionLabel("Teachers")
                 OutlinedTextField(
-                    value = serviceName,
-                    onValueChange = { },
-                    readOnly = true,
-                    label = { Text("Service") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = serviceExpanded) },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
-                    isError = serviceNameError != null,
-                    shape = RoundedCornerShape(24.dp) // --- CHANGE 1: ADD SHAPE ---
+                    value = teacherNames,
+                    onValueChange = { teacherNames = it },
+                    label = { Text("Teacher(s)") },
+                    placeholder = { Text("e.g., Jane Doe, John Smith") },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
                 )
-                ExposedDropdownMenu(
-                    expanded = serviceExpanded,
-                    onDismissRequest = { serviceExpanded = false }
-                ) {
-                    serviceOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                serviceName = option
-                                serviceExpanded = false
-                                serviceNameError = null
-                            },
-                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
-                        )
-                    }
-                }
-            }
-            if (serviceNameError != null) {
-                Text(
-                    text = serviceNameError!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 2.dp, bottom = 6.dp)
-                )
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-            }
+                RecentNames(recentTeachers, current = teacherNames) { teacherNames = addName(teacherNames, it) }
 
-            OutlinedTextField(
-                value = sessionDateString,
-                onValueChange = {
-                    sessionDateString = it
-                    sessionDateError = null
-                },
-                label = { Text("Date (e.g., YYYY-MM-DD)") },
-                placeholder = { Text("YYYY-MM-DD") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                isError = sessionDateError != null,
-                shape = RoundedCornerShape(24.dp) // --- CHANGE 1: ADD SHAPE ---
-            )
-            if (sessionDateError != null) {
-                Text(
-                    text = sessionDateError!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 2.dp, bottom = 6.dp)
-                )
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = classExpanded,
-                onExpandedChange = { classExpanded = !classExpanded },
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
-                    value = className,
-                    onValueChange = { },
-                    readOnly = true,
-                    label = { Text("Class/Group Name") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = classExpanded) },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
-                    isError = classNameError != null,
-                    shape = RoundedCornerShape(24.dp) // --- CHANGE 1: ADD SHAPE ---
+                    value = teacherHelpers,
+                    onValueChange = { teacherHelpers = it },
+                    label = { Text("Helper(s)") },
+                    placeholder = { Text("e.g., Helper One, Helper Two") },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
                 )
-                ExposedDropdownMenu(
-                    expanded = classExpanded,
-                    onDismissRequest = { classExpanded = false }
-                ) {
-                    classOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                className = option
-                                classExpanded = false
-                                classNameError = null
-                            },
-                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
-                        )
-                    }
-                }
-            }
-            if (classNameError != null) {
-                Text(
-                    text = classNameError!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 2.dp, bottom = 6.dp)
-                )
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
+                RecentNames(recentHelpers, current = teacherHelpers) { teacherHelpers = addName(teacherHelpers, it) }
             }
 
-            OutlinedTextField(
-                value = teacherNames,
-                onValueChange = { teacherNames = it },
-                label = { Text("Teacher(s) Name(s)") },
-                placeholder = { Text("e.g., Jane Doe, John Smith") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = false,
-                shape = RoundedCornerShape(24.dp) // --- CHANGE 1: ADD SHAPE ---
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = teacherHelpers,
-                onValueChange = { teacherHelpers = it },
-                label = { Text("Teacher Helper(s) Name(s)") },
-                placeholder = { Text("e.g., Helper One, Helper Two") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = false,
-                shape = RoundedCornerShape(24.dp) // --- CHANGE 1: ADD SHAPE ---
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = attendeeCountString,
-                onValueChange = { newValue ->
-                    if (newValue.all { it.isDigit() }) {
-                        attendeeCountString = newValue
-                    }
-                    attendeeCountError = null
-                },
-                label = { Text("Number of Attendees") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                isError = attendeeCountError != null,
-                shape = RoundedCornerShape(24.dp) // --- CHANGE 1: ADD SHAPE ---
-            )
-            if (attendeeCountError != null) {
-                Text(
-                    text = attendeeCountError!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 2.dp, bottom = 6.dp)
+            FormCard {
+                SectionLabel("Attendance")
+                NumberStepperField(
+                    label = "Children present",
+                    value = attendeeCount,
+                    onValueChange = { attendeeCount = it; attendeeCountError = null },
+                    isError = attendeeCountError != null
                 )
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
+                ErrorText(attendeeCountError)
+
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = submittedBy,
+                    onValueChange = { submittedBy = it; submittedByError = null },
+                    label = { Text("Submitted by") },
+                    placeholder = { Text("Your name") },
+                    singleLine = true,
+                    isError = submittedByError != null,
+                    shape = RoundedCornerShape(16.dp),
+                    supportingText = if (nickname.isBlank()) {
+                        { Text("Tip: set your name in Profile to fill this in automatically.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ErrorText(submittedByError)
             }
 
-            OutlinedTextField(
-                value = submittedBy,
-                onValueChange = {
-                    submittedBy = it
-                    submittedByError = null
-                },
-                label = { Text("Submitted By") },
-                placeholder = { Text("Your Name") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                isError = submittedByError != null,
-                shape = RoundedCornerShape(24.dp) // --- CHANGE 1: ADD SHAPE ---
-            )
-            if (submittedByError != null) {
-                Text(
-                    text = submittedByError!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 2.dp, bottom = 6.dp)
-                )
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-            }
+            Spacer(Modifier.height(4.dp))
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Button(
+            PrimaryButton(
+                text = "Save for review",
                 onClick = {
                     if (validateFields()) {
-                        val sessionDate: Instant? = AppDates.isoToInstantOrNull(sessionDateString)
-
+                        val teachers = splitNames(teacherNames)
+                        val helpers = splitNames(teacherHelpers)
                         val newLogEntry = ClassSessionLog(
                             id = Uuid.random().toString(),
                             serviceName = serviceName,
-                            sessionDate = sessionDate,
+                            sessionDate = AppDates.isoToInstantOrNull(sessionDateString),
                             className = className,
-                            teacherNames = teacherNames.split(',').map { it.trim() }.filter { it.isNotEmpty() },
-                            teacherHelpers = teacherHelpers.split(',').map { it.trim() }.filter { it.isNotEmpty() },
-                            attendeeCount = attendeeCountString.toIntOrNull() ?: 0,
-                            submittedBy = submittedBy,
+                            teacherNames = teachers,
+                            teacherHelpers = helpers,
+                            attendeeCount = attendeeCount ?: 0,
+                            submittedBy = submittedBy.trim(),
                             submittedAt = AppDates.now()
                         )
 
                         pendingViewModel.saveLogLocally(newLogEntry)
 
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Entry saved for review.")
-                        }
+                        // Remember choices to speed up the next entry.
+                        AppSettings.lastService = serviceName
+                        AppSettings.lastClass = className
+                        AppSettings.rememberTeachers(teachers)
+                        AppSettings.rememberHelpers(helpers)
+                        recentTeachers = AppSettings.recentTeachers
+                        recentHelpers = AppSettings.recentHelpers
 
+                        val savedClass = className
                         clearForm()
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = "$savedClass saved for review",
+                                actionLabel = "Review",
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) onOpenPending()
+                        }
                     }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                // --- CHANGE 2: ADD COLORS ---
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFD32F2F), // Use your app's red color
-                    contentColor = Color.White
-                )
-            ) {
-                Text("Save for Review")
-            }
+                }
+            )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Entries are kept on this phone until you submit them from Entries, so you can save even without internet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun FormCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
+}
+
+@Composable
+private fun ErrorText(message: String?) {
+    if (message != null) {
+        Text(
+            text = message,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+    }
+}
+
+/** Recently used names as tappable chips (names already in the field are hidden). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentNames(names: List<String>, current: String, onPick: (String) -> Unit) {
+    val already = current.split(',').map { it.trim().lowercase() }.toSet()
+    val suggestions = names.filter { it.lowercase() !in already }.take(6)
+    if (suggestions.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        suggestions.forEach { name ->
+            SuggestionChip(
+                onClick = { onPick(name) },
+                label = { Text(name) },
+                icon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            )
         }
     }
 }

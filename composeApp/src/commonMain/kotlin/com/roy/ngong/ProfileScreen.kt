@@ -2,7 +2,10 @@ package com.roy.ngong
 
 import com.google.firebase.serialization.setData
 
-import com.roy.ngong.navigation.AppDestinations
+import com.roy.ngong.platform.ThemeMode
+import com.roy.ngong.ui.admin.AuthViewModel
+import com.roy.ngong.ui.components.BrandTopBar
+import com.roy.ngong.ui.components.SectionLabel
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -17,6 +20,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -33,25 +39,31 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.launch
 
-private val primaryColor = Color(0xFFD32F2F)
+private val primaryColor = Color(0xFFC62828)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(navController: NavController, isDarkMode: Boolean = false) {
+fun ProfileScreen(
+    authViewModel: AuthViewModel,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onLogout: () -> Unit
+) {
     val auth = FirebaseAuth.getInstance()
     val firestore = FirebaseFirestore.getInstance()
     val userId = auth.currentUser?.uid
     val userEmail = auth.currentUser?.email ?: ""
+    val isAdmin by authViewModel.isAdmin.collectAsState()
 
-    val backgroundColor = if (isDarkMode) Color.Black else Color(0xFFF0F0F0)
-    val surfaceColor = if (isDarkMode) Color(0xFF1E1E1E) else Color.White
-    val contentColor = if (isDarkMode) Color.White else Color.Black
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val isDarkMode = MaterialTheme.colorScheme.background.luminanceIsDark()
 
     // State for the user's name
     var nickname by remember { mutableStateOf("") }
@@ -89,21 +101,7 @@ fun ProfileScreen(navController: NavController, isDarkMode: Boolean = false) {
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Your Profile") },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = backgroundColor,
-                    titleContentColor = contentColor,
-                    navigationIconContentColor = contentColor
-                )
-            )
-        },
+        topBar = { BrandTopBar(title = "Profile") },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = backgroundColor
     ) { paddingValues ->
@@ -111,10 +109,11 @@ fun ProfileScreen(navController: NavController, isDarkMode: Boolean = false) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             AnimatedContent(
                 targetState = isLoadingProfile,
@@ -224,6 +223,7 @@ fun ProfileScreen(navController: NavController, isDarkMode: Boolean = false) {
                                                                 isSaving = false
                                                                 nickname = editingName
                                                                 isNameSaved = true
+                                                                authViewModel.setNickname(editingName)
                                                                 scope.launch { snackbarHostState.showSnackbar("Name saved.") }
                                                             }
                                                             .addOnFailureListener { e ->
@@ -256,8 +256,58 @@ fun ProfileScreen(navController: NavController, isDarkMode: Boolean = false) {
                 }
             }
 
-            // Spacer to push the logout button to the bottom
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // --- Appearance ---
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceColor),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    SectionLabel("Appearance")
+                    Spacer(Modifier.height(8.dp))
+                    val options = listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark")
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        options.forEachIndexed { index, (mode, label) ->
+                            SegmentedButton(
+                                selected = themeMode == mode,
+                                onClick = { onThemeModeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size)
+                            ) { Text(label) }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "System follows your phone's light or dark setting.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.6f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // --- Account ---
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceColor),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SectionLabel("Account")
+                    Text(userEmail.ifBlank { "Signed in" }, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (isAdmin) "Role: Administrator" else "Role: Teacher",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.6f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             // --- Log Out Button ---
             OutlinedButton(
@@ -282,10 +332,7 @@ fun ProfileScreen(navController: NavController, isDarkMode: Boolean = false) {
                 TextButton(
                     onClick = {
                         showLogoutConfirm = false
-                        auth.signOut()
-                        navController.navigate(AppDestinations.LOGIN_ROUTE) {
-                            popUpTo(0)
-                        }
+                        onLogout()
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
@@ -369,3 +416,6 @@ private fun ProfileSkeleton(isDarkMode: Boolean) {
         )
     }
 }
+
+/** True for dark backgrounds (used to pick shimmer colors). */
+private fun Color.luminanceIsDark(): Boolean = luminance() < 0.5f

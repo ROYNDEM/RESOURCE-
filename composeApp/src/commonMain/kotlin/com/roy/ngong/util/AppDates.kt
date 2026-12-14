@@ -30,6 +30,27 @@ object AppDates {
 
     fun now(): Instant = Clock.System.now()
 
+    /** "Good morning" / "Good afternoon" / "Good evening" for the phone's local time. */
+    fun greeting(): String {
+        val hour = now().toLocalDateTime(timeZone).hour
+        return when {
+            hour < 12 -> "Good morning"
+            hour < 17 -> "Good afternoon"
+            else -> "Good evening"
+        }
+    }
+
+    /** Whole days from today to [date] (negative if in the past). */
+    fun daysFromToday(date: LocalDate): Int = (date.toEpochDays() - today().toEpochDays()).toInt()
+
+    /** "Today", "Tomorrow", "In 5 days" or the date itself. */
+    fun relativeDay(date: LocalDate): String = when (val days = daysFromToday(date)) {
+        0 -> "Today"
+        1 -> "Tomorrow"
+        in 2..13 -> "In $days days"
+        else -> formatLong(date)
+    }
+
     /** Parses "yyyy-MM-dd", or returns null if the text isn't a valid date. */
     fun parseIsoOrNull(text: String): LocalDate? =
         try { LocalDate.parse(text) } catch (_: IllegalArgumentException) { null }
@@ -64,6 +85,14 @@ object AppDates {
         day(padding = Padding.NONE); chars(", ")
         year()
     }
+
+    /** e.g. "7 Dec" (short chart labels). */
+    private val dayMonthFormat = LocalDate.Format {
+        day(padding = Padding.NONE); char(' ')
+        monthName(MonthNames.ENGLISH_ABBREVIATED)
+    }
+
+    fun formatDayMonth(date: LocalDate): String = date.format(dayMonthFormat)
 
     /** e.g. "December 2025" (was "MMMM yyyy"). */
     private val monthYearFormat = LocalDate.Format {

@@ -28,6 +28,12 @@ class ResourceViewModel : ViewModel() {
 
     // This map will cache the logs once fetched.
     private val _logsByDate = MutableStateFlow<Map<String, List<ClassSessionLog>>>(emptyMap())
+    // All submitted logs grouped by "yyyy-MM-dd" (used by the dashboard chart and CSV export).
+    val logsByDate: StateFlow<Map<String, List<ClassSessionLog>>> = _logsByDate.asStateFlow()
+
+    // True once the first snapshot has arrived, so screens can tell "loading" from "no data".
+    private val _logsLoaded = MutableStateFlow(false)
+    val logsLoaded: StateFlow<Boolean> = _logsLoaded.asStateFlow()
 
     // Exposes just the dates and their totals for the list screen
     private val _dateTotals = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -90,6 +96,7 @@ class ResourceViewModel : ViewModel() {
             AppDates.instantToIso(it.sessionDate!!)
         }
         _logsByDate.value = groupedByDate
+        _logsLoaded.value = true
         _dateTotals.value = groupedByDate.mapValues { (_, dateLogs) ->
             dateLogs.sumOf { it.attendeeCount }
         }

@@ -50,8 +50,8 @@ fun SplashScreen(navController: NavController) {
         // Set progress to 1f to start the animation
         progress = 1f
 
-        // Wait for 5 seconds (5000 milliseconds)
-        delay(5000L)
+        // Short pause so the logo and progress bar are seen (was 5 seconds)
+        delay(1500L)
 
         // Your existing navigation logic remains the same
         val destination = if (FirebaseAuth.getInstance().currentUser != null) {

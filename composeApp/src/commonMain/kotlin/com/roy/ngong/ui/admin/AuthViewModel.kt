@@ -44,6 +44,10 @@ class AuthViewModel : ViewModel() {
     private val _userRole = MutableStateFlow("general") // "admin", "resource", "registration", "general"
     val userRole: StateFlow<String> = _userRole.asStateFlow()
 
+    // The name the user set in their profile (used for greetings and "Submitted By").
+    private val _nickname = MutableStateFlow("")
+    val nickname: StateFlow<String> = _nickname.asStateFlow()
+
     // Exposes the currently logged-in user
     val currentUser get() = auth.currentUser
 
@@ -58,6 +62,7 @@ class AuthViewModel : ViewModel() {
                 // User is signed out, reset data
                 _isAdmin.value = false
                 _userRole.value = "general"
+                _nickname.value = ""
             }
         }
     }
@@ -70,6 +75,7 @@ class AuthViewModel : ViewModel() {
                 if (document != null && document.exists()) {
                     _isAdmin.value = document.getBoolean("isAdmin") ?: false
                     _userRole.value = document.getString("role") ?: "general"
+                    _nickname.value = document.getString("nickname") ?: ""
                 } else {
                     _isAdmin.value = false
                     _userRole.value = "general"
@@ -126,6 +132,11 @@ class AuthViewModel : ViewModel() {
                 _errorMessage.value = e.message ?: "An unknown error occurred during Google Sign-In."
             }
         }
+    }
+
+    /** Called after the profile screen saves a new name, so greetings update right away. */
+    fun setNickname(name: String) {
+        _nickname.value = name
     }
 
     fun setSignInError(message: String) {

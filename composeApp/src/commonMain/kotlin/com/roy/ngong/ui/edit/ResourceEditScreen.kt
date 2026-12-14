@@ -1,141 +1,169 @@
 package com.roy.ngong.ui.edit
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.roy.ngong.data.ClassSessionLog
+import com.roy.ngong.ui.components.BrandTopBar
+import com.roy.ngong.ui.components.EmptyState
+import com.roy.ngong.ui.components.NumberStepperField
 import com.roy.ngong.ui.pending.PendingSubmissionsViewModel
 import com.roy.ngong.ui.resource.viewmodel.ResourceViewModel
-import kotlinx.coroutines.launch
 import com.roy.ngong.util.AppDates
+import kotlinx.coroutines.launch
 
+/**
+ * Entries saved on this phone, waiting to be checked and submitted to the database.
+ * Submitting works exactly as before: save to Firestore, then remove from the phone.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ResourceEditScreen(
     pendingViewModel: PendingSubmissionsViewModel,
     resourceViewModel: ResourceViewModel,
     snackbarHostState: SnackbarHostState,
-    onNavigateBack: () -> Unit
+    onAddEntry: () -> Unit,
+    onNavigateBack: (() -> Unit)? = null
 ) {
-    // Collect the list of pending logs from the ViewModel. The 'initial' value prevents
-    // a brief flicker before the first list is loaded from the database.
     val pendingLogs by pendingViewModel.pendingLogs.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-
-    // This state tracks which card is currently expanded. Only one can be expanded at a time.
     var currentlyExpandedId by remember { mutableStateOf<String?>(null) }
+    var confirmSubmitAll by remember { mutableStateOf(false) }
+
+    fun submit(log: ClassSessionLog) {
+        resourceViewModel.saveResourceEntry(log)
+        pendingViewModel.deleteLog(log)
+    }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Pending Entries for Review") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
-        // If the list of logs is empty, show a message in the center.
-        if (pendingLogs.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "No pending entries found.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        topBar = { BrandTopBar(title = "Entries", onBack = onNavigateBack) },
+        floatingActionButton = {
+            if (pendingLogs.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = onAddEntry,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                ) { Icon(Icons.Default.Add, contentDescription = "New entry") }
             }
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { paddingValues ->
+        if (pendingLogs.isEmpty()) {
+            EmptyState(
+                icon = Icons.Default.DoneAll,
+                title = "All caught up",
+                message = "No entries are waiting. Entries you save appear here until you submit them.",
+                actionLabel = "New entry",
+                onAction = onAddEntry,
+                modifier = Modifier.padding(paddingValues)
+            )
         } else {
-            // If there are logs, display them in a LazyColumn (a scrollable list).
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item {
+                    SubmitAllCard(
+                        count = pendingLogs.size,
+                        totalChildren = pendingLogs.sumOf { it.attendeeCount },
+                        onSubmitAll = { confirmSubmitAll = true }
+                    )
+                }
                 items(pendingLogs, key = { it.id }) { log ->
                     PendingEntryCard(
                         log = log,
                         isExpanded = currentlyExpandedId == log.id,
                         onExpand = {
-                            // If the clicked card is already expanded, collapse it. Otherwise, expand it.
                             currentlyExpandedId = if (currentlyExpandedId == log.id) null else log.id
                         },
                         onUpdate = { updatedLog ->
                             pendingViewModel.saveLogLocally(updatedLog)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Entry updated locally.")
-                            }
+                            currentlyExpandedId = null
+                            scope.launch { snackbarHostState.showSnackbar("Changes saved") }
                         },
                         onSubmit = { finalLog ->
-                            // When submitting:
-                            // 1. Save to the online Firestore database.
-                            resourceViewModel.saveResourceEntry(finalLog)
-                            // 2. Delete from the local Room database.
-                            pendingViewModel.deleteLog(finalLog)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Entry submitted successfully!")
-                            }
+                            submit(finalLog)
+                            scope.launch { snackbarHostState.showSnackbar("${finalLog.className} submitted") }
                         },
                         onDelete = { logToDelete ->
                             pendingViewModel.deleteLog(logToDelete)
                             scope.launch {
-                                snackbarHostState.showSnackbar("Entry deleted.")
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "${logToDelete.className} deleted",
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    pendingViewModel.saveLogLocally(logToDelete)
+                                }
                             }
                         }
                     )
                 }
             }
+        }
+    }
+
+    if (confirmSubmitAll) {
+        AlertDialog(
+            onDismissRequest = { confirmSubmitAll = false },
+            icon = { Icon(Icons.Default.CloudUpload, contentDescription = null) },
+            title = { Text("Submit all entries?") },
+            text = { Text("${pendingLogs.size} entries will be sent to the database and removed from this phone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val toSubmit = pendingLogs.toList()
+                    toSubmit.forEach { submit(it) }
+                    confirmSubmitAll = false
+                    scope.launch { snackbarHostState.showSnackbar("${toSubmit.size} entries submitted") }
+                }) { Text("Submit all") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSubmitAll = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun SubmitAllCard(count: Int, totalChildren: Int, onSubmitAll: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (count == 1) "1 entry on this phone" else "$count entries on this phone",
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "$totalChildren children in total · not yet submitted",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+            }
+            Button(onClick = onSubmitAll, shape = RoundedCornerShape(20.dp)) { Text("Submit all") }
         }
     }
 }
@@ -151,10 +179,11 @@ private fun PendingEntryCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Column {
-            // This is the un-expanded, clickable part of the card.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -163,23 +192,35 @@ private fun PendingEntryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(log.className, style = MaterialTheme.typography.titleMedium)
+                    Text(log.className, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val formattedDate = log.sessionDate?.let {
                         AppDates.formatShort(AppDates.instantToLocalDate(it))
-                    } ?: "No Date"
+                    } ?: "No date"
                     Text(
-                        "${log.serviceName} - $formattedDate",
+                        "${log.serviceName} · $formattedDate",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                // Attendee count pill
+                Box(
+                    Modifier
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        "${log.attendeeCount}",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (isExpanded) "Collapse" else "Expand"
                 )
             }
 
-            // This is the expandable part with the editable form.
             AnimatedVisibility(visible = isExpanded) {
                 EditableLogContent(log = log, onUpdate = onUpdate, onSubmit = onSubmit, onDelete = onDelete)
             }
@@ -194,22 +235,17 @@ private fun EditableLogContent(
     onSubmit: (ClassSessionLog) -> Unit,
     onDelete: (ClassSessionLog) -> Unit
 ) {
-    // State for all editable fields, initialized from the log data.
-    // `remember(log.id)` ensures the state resets if a different log is displayed.
     var teacherNames by remember(log.id) { mutableStateOf(log.teacherNames.joinToString(", ")) }
     var teacherHelpers by remember(log.id) { mutableStateOf(log.teacherHelpers.joinToString(", ")) }
-    var attendeeCount by remember(log.id) { mutableStateOf(log.attendeeCount.toString()) }
+    var attendeeCount by remember(log.id) { mutableStateOf<Int?>(log.attendeeCount) }
     var submittedBy by remember(log.id) { mutableStateOf(log.submittedBy) }
-
-    val scope = rememberCoroutineScope()
     var isSubmitting by remember { mutableStateOf(false) }
 
-    // Helper function to create an updated log object from the current state.
     fun buildUpdatedLog(): ClassSessionLog {
         return log.copy(
             teacherNames = teacherNames.split(',').map { it.trim() }.filter { it.isNotEmpty() },
             teacherHelpers = teacherHelpers.split(',').map { it.trim() }.filter { it.isNotEmpty() },
-            attendeeCount = attendeeCount.toIntOrNull() ?: 0,
+            attendeeCount = attendeeCount ?: 0,
             submittedBy = submittedBy
         )
     }
@@ -222,70 +258,60 @@ private fun EditableLogContent(
         OutlinedTextField(
             value = teacherNames,
             onValueChange = { teacherNames = it },
-            label = { Text("Teacher(s) Name(s)") },
+            label = { Text("Teacher(s)") },
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = teacherHelpers,
             onValueChange = { teacherHelpers = it },
-            label = { Text("Teacher Helper(s)") },
+            label = { Text("Helper(s)") },
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
+        NumberStepperField(
+            label = "Children present",
             value = attendeeCount,
-            onValueChange = { if (it.all(Char::isDigit)) attendeeCount = it },
-            label = { Text("Number of Attendees") },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            onValueChange = { attendeeCount = it }
         )
         OutlinedTextField(
             value = submittedBy,
             onValueChange = { submittedBy = it },
-            label = { Text("Submitted By") },
+            label = { Text("Submitted by") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Action buttons (Update, Delete, and Submit)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(
-                onClick = { onUpdate(buildUpdatedLog()) },
-                enabled = !isSubmitting
-            ) {
-                Text("Update")
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            OutlinedButton(
+            TextButton(
                 onClick = { onDelete(log) },
-                enabled = !isSubmitting
-            ) {
-                Text("Delete")
+                enabled = !isSubmitting,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text("Delete") }
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { onUpdate(buildUpdatedLog()) }, enabled = !isSubmitting) {
+                Text("Save")
             }
-            Spacer(modifier = Modifier.width(8.dp))
             Button(
                 onClick = {
                     isSubmitting = true
-                    // The onSubmit function will handle deleting the item,
-                    // which will cause this composable to be removed from the list.
                     onSubmit(buildUpdatedLog())
                 },
                 enabled = !isSubmitting
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(
-                        modifier = Modifier
-                            .height(24.dp)
-                            .width(24.dp),
+                        modifier = Modifier.size(20.dp),
                         strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 } else {
-                    Text("Submit to Database")
+                    Text("Submit")
                 }
             }
         }

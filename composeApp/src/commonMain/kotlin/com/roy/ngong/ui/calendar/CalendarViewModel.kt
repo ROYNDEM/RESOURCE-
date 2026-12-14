@@ -64,6 +64,13 @@ class CalendarViewModel : ViewModel() {
         }
     }
 
+    /** Saves changes to an existing event (same document id). */
+    fun updateEvent(event: Event) {
+        viewModelScope.launch {
+            db.collection("events").document(event.id).setData(event).await()
+        }
+    }
+
     fun deleteEvent(event: Event) {
         viewModelScope.launch {
             // Delete the event document from Firestore
