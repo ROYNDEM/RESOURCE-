@@ -83,8 +83,8 @@ fun App(onGoogleSignInClick: (() -> Unit)? = null) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val navController = rememberNavController()
-    val authViewModel: AuthViewModel = viewModel()
-    val pendingViewModel: PendingSubmissionsViewModel = viewModel()
+    val authViewModel: AuthViewModel = viewModel { AuthViewModel() }
+    val pendingViewModel: PendingSubmissionsViewModel = viewModel { PendingSubmissionsViewModel() }
     val isAdmin by authViewModel.isAdmin.collectAsState()
     val pendingLogs by pendingViewModel.pendingLogs.collectAsState(initial = emptyList())
 
@@ -169,9 +169,9 @@ fun AppNavigator(
     onGoogleSignInClick: (() -> Unit)?
 ) {
     // --- VIEW MODELS ---
-    val resourceViewModel: ResourceViewModel = viewModel()
-    val appDataViewModel: AppDataViewModel = viewModel()
-    val calendarViewModel: CalendarViewModel = viewModel()
+    val resourceViewModel: ResourceViewModel = viewModel { ResourceViewModel() }
+    val appDataViewModel: AppDataViewModel = viewModel { AppDataViewModel() }
+    val calendarViewModel: CalendarViewModel = viewModel { CalendarViewModel() }
 
     val userRole by authViewModel.userRole.collectAsState()
 
@@ -255,7 +255,7 @@ fun AppNavigator(
             arguments = listOf(navArgument("id") { nullable = true; defaultValue = null })
         ) { backStackEntry ->
             val id = backStackEntry.arguments?.read { getStringOrNull("id") }
-            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel()
+            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel { com.roy.ngong.ui.dvbs.DVBSViewModel() }
             com.roy.ngong.ui.dvbs.DVBSEntryScreen(
                 dvbsViewModel = dvbsViewModel,
                 onNavigateBack = { navController.popBackStack() },
@@ -269,7 +269,7 @@ fun AppNavigator(
             arguments = listOf(navArgument("id") { nullable = true; defaultValue = null })
         ) { backStackEntry ->
             val id = backStackEntry.arguments?.read { getStringOrNull("id") }
-            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel()
+            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel { com.roy.ngong.ui.dvbs.DVBSViewModel() }
             com.roy.ngong.ui.dvbs.DVBSRegistrationEntryScreen(
                 dvbsViewModel = dvbsViewModel,
                 onNavigateBack = { navController.popBackStack() },
@@ -279,7 +279,7 @@ fun AppNavigator(
         }
 
         composable(AppDestinations.DVBS_ADMIN_RESOURCES_ROUTE) {
-            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel()
+            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel { com.roy.ngong.ui.dvbs.DVBSViewModel() }
             val primaryColor = Color(0xFFC62828)
             
             Scaffold(
@@ -321,7 +321,7 @@ fun AppNavigator(
         }
 
         composable(AppDestinations.DVBS_ADMIN_REGISTRATIONS_ROUTE) {
-            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel()
+            val dvbsViewModel: com.roy.ngong.ui.dvbs.DVBSViewModel = viewModel { com.roy.ngong.ui.dvbs.DVBSViewModel() }
             val primaryColor = Color(0xFFC62828)
 
             Scaffold(

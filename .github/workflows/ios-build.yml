@@ -106,8 +106,12 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/sim \
             ARCHS=arm64 \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM="" \
             build
+          # Ad-hoc ("-") signing keeps the keychain entitlement in the simulator app;
+          # a fully unsigned build loses it and Firebase Auth can't save the login.
 
       # Opens the app on a real iOS Simulator for ~30 s and records its console output,
       # any crash report and a screenshot, so start-up crashes can be diagnosed without a Mac.

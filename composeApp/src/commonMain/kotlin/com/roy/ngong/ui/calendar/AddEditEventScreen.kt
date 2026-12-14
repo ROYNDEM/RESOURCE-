@@ -28,7 +28,7 @@ fun AddEditEventScreen(
     // "new_event", a date like "2024-11-13" (add on that date / edit its first event),
     // or "2024-11-13~<eventId>" to edit one specific event.
     dateString: String,
-    calendarViewModel: CalendarViewModel = viewModel()
+    calendarViewModel: CalendarViewModel = viewModel { CalendarViewModel() }
 ) {
     val eventId = dateString.substringAfter('~', "").ifBlank { null }
     val datePart = dateString.substringBefore('~')

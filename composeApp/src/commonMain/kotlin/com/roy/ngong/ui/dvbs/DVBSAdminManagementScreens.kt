@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DVBSAdminRegistrationScreen(
-    dvbsViewModel: DVBSViewModel = viewModel(),
+    dvbsViewModel: DVBSViewModel = viewModel { DVBSViewModel() },
     isDarkMode: Boolean = false,
     onNavigateToEntry: (String?) -> Unit = {}
 ) {
@@ -131,7 +131,7 @@ fun DVBSAdminRegistrationScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DVBSAdminResourceScreen(
-    dvbsViewModel: DVBSViewModel = viewModel(),
+    dvbsViewModel: DVBSViewModel = viewModel { DVBSViewModel() },
     isDarkMode: Boolean = false,
     onNavigateToEntry: (String?) -> Unit = {}
 ) {

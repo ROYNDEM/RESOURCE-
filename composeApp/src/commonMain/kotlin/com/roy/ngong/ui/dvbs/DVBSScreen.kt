@@ -67,7 +67,7 @@ enum class DVBSViewMode {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DVBSScreen(
-    dvbsViewModel: DVBSViewModel = viewModel(),
+    dvbsViewModel: DVBSViewModel = viewModel { DVBSViewModel() },
     isDarkMode: Boolean = false,
     mode: DVBSViewMode = DVBSViewMode.REGISTRATIONS,
     userRole: String = "general", // "admin", "resource", "registration", "general"

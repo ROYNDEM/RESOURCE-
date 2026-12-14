@@ -97,7 +97,7 @@ fun HomeScreen(
     }
 
     var isRefreshing by remember { mutableStateOf(false) }
-    // val dvbsViewModel: DVBSViewModel = viewModel()
+    // val dvbsViewModel: DVBSViewModel = viewModel { DVBSViewModel() }
 
     val onRefresh = {
         scope.launch {

@@ -20,7 +20,7 @@ import com.roy.ngong.data.DVBSResource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DVBSEntryScreen(
-    dvbsViewModel: DVBSViewModel = viewModel(),
+    dvbsViewModel: DVBSViewModel = viewModel { DVBSViewModel() },
     onNavigateBack: () -> Unit,
     isDarkMode: Boolean = false,
     resourceId: String? = null

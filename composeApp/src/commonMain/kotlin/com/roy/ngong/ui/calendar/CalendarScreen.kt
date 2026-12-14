@@ -81,8 +81,8 @@ import kotlinx.datetime.YearMonth
 @Composable
 fun CalendarScreen(
     navController: NavController,
-    calendarViewModel: CalendarViewModel = viewModel(),
-    authViewModel: AuthViewModel = viewModel()
+    calendarViewModel: CalendarViewModel = viewModel { CalendarViewModel() },
+    authViewModel: AuthViewModel = viewModel { AuthViewModel() }
 ) {
     val eventsByDate by calendarViewModel.events.collectAsState()
     val isAdmin by authViewModel.isAdmin.collectAsState(initial = false)

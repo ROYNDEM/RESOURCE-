@@ -28,7 +28,7 @@ import kotlin.uuid.Uuid
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DVBSRegistrationEntryScreen(
-    dvbsViewModel: DVBSViewModel = viewModel(),
+    dvbsViewModel: DVBSViewModel = viewModel { DVBSViewModel() },
     onNavigateBack: () -> Unit,
     isDarkMode: Boolean = false,
     registrationId: String? = null,
