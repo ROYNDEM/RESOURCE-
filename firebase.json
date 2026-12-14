@@ -4,6 +4,10 @@
     "ignore": ["firebase.json", "**/.*"],
     "headers": [
       {
+        "source": "**/*.@(html|webmanifest)",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
         "source": "**/*.@(wasm|js|mjs)",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       },

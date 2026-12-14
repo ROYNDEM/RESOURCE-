@@ -67,7 +67,9 @@
                     try { return typeof a === 'string' ? a : JSON.stringify(a); } catch (e) { return String(a); }
                 }).join(' ');
                 box.textContent += '[' + kind + '] ' + text + '\n';
-                if (!box.isConnected && document.body) document.body.appendChild(box);
+                // Attach to <html>, not <body>: the app draws in a shadow root on <body>, which
+                // hides everything else placed inside <body>.
+                if (!box.isConnected) document.documentElement.appendChild(box);
                 box.scrollTop = box.scrollHeight;
             };
             for (const kind of ['error', 'warn', 'log']) {
