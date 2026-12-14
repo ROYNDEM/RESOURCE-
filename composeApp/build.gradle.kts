@@ -130,3 +130,24 @@ dependencies {
 tasks.withType<org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenExec>().configureEach {
     binaryenArgs.add("--debuginfo")
 }
+
+// Web only: use Compose Multiplatform 1.12.2, which fixes the on-screen keyboard not opening
+// in iPhone Safari (mobile-browser text input fixes in 1.12.0 / 1.12.2). Android stays on the
+// version in libs.versions.toml, because Compose 1.12's Android libraries need Android Gradle
+// Plugin 9.1 and compileSdk 37. Material 3 and the icons keep their own versions.
+val webComposeVersion = "1.12.2"
+configurations.matching { it.name.startsWith("wasmJs") }.configureEach {
+    resolutionStrategy.eachDependency {
+        val group = requested.group
+        if (group.startsWith("org.jetbrains.compose.") &&
+            group != "org.jetbrains.compose.material3" &&
+            group != "org.jetbrains.compose.material" &&
+            // Internal helper libraries have their own version numbers; Compose 1.12.2 pulls
+            // the ones it needs.
+            !group.endsWith("-internal")
+        ) {
+            useVersion(webComposeVersion)
+            because("Compose 1.12.2 fixes the iOS Safari keyboard; web build only")
+        }
+    }
+}
