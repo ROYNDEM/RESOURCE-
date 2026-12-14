@@ -109,6 +109,39 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      # Opens the app on a real iOS Simulator for ~30 s and records its console output,
+      # any crash report and a screenshot, so start-up crashes can be diagnosed without a Mac.
+      - name: Smoke test - launch on iOS Simulator
+        continue-on-error: true
+        run: |
+          mkdir -p smoke
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-9]|iPhone 2" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "Using simulator $DEVICE"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          APP=$(ls -d build/sim/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          xcrun simctl install "$DEVICE" "$APP"
+          ( xcrun simctl launch --console-pty "$DEVICE" com.roy.ngong > smoke/console.log 2>&1 & )
+          sleep 30
+          xcrun simctl io "$DEVICE" screenshot smoke/screen.png || true
+          echo "===== App console (last 150 lines) ====="
+          tail -150 smoke/console.log || true
+          echo "===== Is the app still running? ====="
+          xcrun simctl spawn "$DEVICE" launchctl list | grep -i roy || echo "App is NOT running (it crashed or quit)"
+          echo "===== Crash reports ====="
+          find ~/Library/Logs/DiagnosticReports -newer "$APP" -name "*RESOURCE*" -exec cp {} smoke/ \; -exec head -120 {} \; 2>/dev/null || true
+          xcrun simctl spawn "$DEVICE" log show --last 2m --style compact --predicate 'process == "RESOURCE"' > smoke/system.log 2>&1 || true
+          echo "===== System log for RESOURCE (last 80 lines) ====="
+          tail -80 smoke/system.log || true
+
+      - name: Upload smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-smoke-test
+          path: smoke/
+          retention-days: 14
+
       # A zipped simulator build can be run in the browser on https://appetize.io
       # (no Mac needed). Download it from the run's "Artifacts".
       - name: Package Simulator app (for Appetize.io)
