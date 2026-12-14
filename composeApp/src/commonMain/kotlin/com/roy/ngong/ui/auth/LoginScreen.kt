@@ -2,6 +2,8 @@
 
 package com.roy.ngong.ui.auth
 
+import androidx.compose.foundation.clickable
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,27 +63,9 @@ fun LoginScreen(
     val errorMessage by authViewModel.errorMessage.collectAsState()
     val isLoading = authStatus == AuthStatus.LOADING
 
-    // --- Annotated Strings for Links ---
-    val signUpAnnotatedString = buildAnnotatedString {
-        append("Don't have an account? ")
-        pushLink(LinkAnnotation.Clickable("signup") {
-            navController.navigate(AppDestinations.SIGN_UP_ROUTE)
-        })
-        withStyle(style = SpanStyle(color = Color.Blue, textDecoration = TextDecoration.Underline)) {
-            append("Sign Up")
-        }
-        pop()
-    }
-
-    val forgotPasswordAnnotatedString = buildAnnotatedString {
-        pushLink(LinkAnnotation.Clickable("forgot") {
-            showForgotPasswordDialog = true
-        })
-        withStyle(style = SpanStyle(color = Color.Gray, textDecoration = TextDecoration.Underline)) {
-            append("Forgot Password?")
-        }
-        pop()
-    }
+    // "Sign Up" and "Forgot Password?" are plain tappable Text. (They used to be links inside
+    // an AnnotatedString via LinkAnnotation, which crashes the web version in Safari on iPhone:
+    // a Compose bug in TextLayoutResult.getBoundingBox left a blank white screen.)
 
     LaunchedEffect(authStatus) {
         if (authStatus == AuthStatus.SUCCESS) {
@@ -257,8 +240,23 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = signUpAnnotatedString, fontSize = 14.sp)
-                    Text(text = forgotPasswordAnnotatedString, fontSize = 14.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Don't have an account? ", fontSize = 14.sp, color = Color.Black)
+                        Text(
+                            text = "Sign Up",
+                            fontSize = 14.sp,
+                            color = Color.Blue,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.clickable { navController.navigate(AppDestinations.SIGN_UP_ROUTE) }
+                        )
+                    }
+                    Text(
+                        text = "Forgot Password?",
+                        fontSize = 14.sp,
+                        color = Color.Gray,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.clickable { showForgotPasswordDialog = true }
+                    )
                 }
             }
         }
