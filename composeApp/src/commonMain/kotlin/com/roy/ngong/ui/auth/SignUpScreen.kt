@@ -48,7 +48,12 @@ fun SignUpScreen(navController: NavController) {
         focusedBorderColor = Color.Transparent,
         unfocusedBorderColor = Color.Transparent,
         errorBorderColor = Color.Transparent, // Also hide border on error
-        // Keep default text and label colors which will be black/gray on a white card
+        // Fields sit on white cards, so keep the text dark even in dark mode
+        // (the theme's default text color would be white there).
+        focusedTextColor = Color(0xFF1C1B1F),
+        unfocusedTextColor = Color(0xFF1C1B1F),
+        focusedTrailingIconColor = Color(0xFF5F5F5F),
+        unfocusedTrailingIconColor = Color(0xFF5F5F5F),
         focusedLabelColor = Color.Gray,
         unfocusedLabelColor = Color.Gray,
         cursorColor = primaryColor

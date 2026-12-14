@@ -144,7 +144,16 @@ fun LoginScreen(
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
                             focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
+                            unfocusedBorderColor = Color.Transparent,
+                            // These fields sit on light cards on a white page, so the text must
+                            // stay dark even in dark mode (the theme would make it white).
+                            focusedTextColor = Color(0xFF1C1B1F),
+                            unfocusedTextColor = Color(0xFF1C1B1F),
+                            focusedLabelColor = Color(0xFF5F5F5F),
+                            unfocusedLabelColor = Color(0xFF5F5F5F),
+                            cursorColor = Color(0xFFC62828),
+                            focusedTrailingIconColor = Color(0xFF5F5F5F),
+                            unfocusedTrailingIconColor = Color(0xFF5F5F5F)
                         )
                     )
                 }
@@ -179,7 +188,16 @@ fun LoginScreen(
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
                             focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
+                            unfocusedBorderColor = Color.Transparent,
+                            // These fields sit on light cards on a white page, so the text must
+                            // stay dark even in dark mode (the theme would make it white).
+                            focusedTextColor = Color(0xFF1C1B1F),
+                            unfocusedTextColor = Color(0xFF1C1B1F),
+                            focusedLabelColor = Color(0xFF5F5F5F),
+                            unfocusedLabelColor = Color(0xFF5F5F5F),
+                            cursorColor = Color(0xFFC62828),
+                            focusedTrailingIconColor = Color(0xFF5F5F5F),
+                            unfocusedTrailingIconColor = Color(0xFF5F5F5F)
                         )
                     )
                 }
