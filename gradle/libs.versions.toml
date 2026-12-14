@@ -15,6 +15,7 @@ kotlinxDatetime = "0.8.0"
 kotlinxSerialization = "1.13.0"
 kizitonwoseCalendar = "2.10.1"
 multiplatformSettings = "1.3.0"
+kotlinxBrowser = "0.6.1"
 activityCompose = "1.10.1"
 playServicesAuth = "21.3.0"
 desugarJdkLibs = "2.0.4"
@@ -45,6 +46,8 @@ firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 
 # --- Room (local database, multiplatform since 2.7) ---
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+# Room annotations only (also available for the web build)
+androidx-room-common = { module = "androidx.room:room-common", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 
@@ -54,6 +57,8 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 
 # --- Other ---
 kizitonwose-calendar = { module = "com.kizitonwose.calendar:compose-multiplatform", version.ref = "kizitonwoseCalendar" }
+# Browser APIs (document, window) for the web version
+kotlinx-browser = { module = "org.jetbrains.kotlinx:kotlinx-browser", version.ref = "kotlinxBrowser" }
 # Small key-value store (SharedPreferences on Android, NSUserDefaults on iOS)
 multiplatform-settings = { module = "com.russhwolf:multiplatform-settings-no-arg", version.ref = "multiplatformSettings" }
 

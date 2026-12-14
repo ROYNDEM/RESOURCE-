@@ -1,7 +1,10 @@
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // Shared module: all screens, view models, Firebase and Room code live here and
-// are compiled for both Android (used by :app) and iOS (used by iosApp/).
+// are compiled for Android (used by :app), iOS (used by iosApp/) and the web
+// (a browser version for iPhone users, see WEB_SETUP.md).
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.library)
@@ -30,6 +33,25 @@ kotlin {
         }
     }
 
+    // Web version (Kotlin/Wasm). Runs in any modern browser, including Safari on iPhone.
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        browser()
+        binaries.executable()
+    }
+
+    // Extra shared source set "mobileMain" for code used by Android and iOS but not the web
+    // (the Room database, which has no browser version).
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("mobile") {
+                withAndroidTarget()
+                withIos()
+            }
+        }
+    }
+
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
         optIn.add("kotlin.uuid.ExperimentalUuidApi")
@@ -53,16 +75,27 @@ kotlin {
             implementation(libs.gitlive.firebase.auth)
             implementation(libs.gitlive.firebase.firestore)
 
-            implementation(libs.androidx.room.runtime)
-            implementation(libs.androidx.sqlite.bundled)
+            // Room annotations only; the database itself is phone-only (mobileMain).
+            implementation(libs.androidx.room.common)
 
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kizitonwose.calendar)
             implementation(libs.multiplatform.settings)
         }
+        val mobileMain by getting {
+            dependencies {
+                implementation(libs.androidx.room.runtime)
+                implementation(libs.androidx.sqlite.bundled)
+            }
+        }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+        }
+        wasmJsMain.dependencies {
+            // Google's Firebase JavaScript SDK, used by the Firebase Kotlin library on the web.
+            implementation(npm("firebase", "13.5.0"))
+            implementation(libs.kotlinx.browser)
         }
     }
 }
