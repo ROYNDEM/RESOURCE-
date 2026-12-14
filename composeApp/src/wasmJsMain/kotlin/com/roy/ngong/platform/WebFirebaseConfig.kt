@@ -13,8 +13,8 @@ import dev.gitlive.firebase.FirebaseOptions
  * controlled by Firebase Authentication and your Firestore security rules.
  */
 private object WebFirebaseConfig {
-    const val apiKey = "PASTE_apiKey_HERE"
-    const val appId = "PASTE_appId_HERE"               // looks like 1:503247305701:web:xxxxxxxx
+    const val apiKey = "AIzaSyDuh61TNZDFXWGG7OUZmGSG6RyGXevQuWY"
+    const val appId = "1:503247305701:web:5b8da909eab16ac8eecd0c"               // looks like 1:503247305701:web:xxxxxxxx
     const val authDomain = "kids-2a3df.firebaseapp.com"
     const val projectId = "kids-2a3df"
     const val storageBucket = "kids-2a3df.firebasestorage.app"
