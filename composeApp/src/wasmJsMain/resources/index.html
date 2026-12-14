@@ -79,6 +79,27 @@
             window.addEventListener('error', e => show('uncaught', [e.error || e.message]));
             window.addEventListener('unhandledrejection', e => show('promise', [e.reason]));
             show('info', ['Debug on. ' + navigator.userAgent]);
+            // Report screen vs. drawing-area (canvas) sizes, to spot an oversized or zero-size canvas.
+            const reportSizes = () => {
+                const root = document.body && document.body.shadowRoot;
+                const canvas = (root && root.querySelector('canvas')) || document.querySelector('canvas');
+                const vv = window.visualViewport;
+                let msg = 'screen ' + window.innerWidth + 'x' + window.innerHeight +
+                    ' dpr=' + window.devicePixelRatio +
+                    (vv ? ' visual=' + Math.round(vv.width) + 'x' + Math.round(vv.height) + ' scale=' + vv.scale : '');
+                if (canvas) {
+                    const r = canvas.getBoundingClientRect();
+                    msg += ' | canvas pixels=' + canvas.width + 'x' + canvas.height +
+                        ' shown=' + Math.round(r.width) + 'x' + Math.round(r.height) +
+                        ' at ' + Math.round(r.left) + ',' + Math.round(r.top) +
+                        ' style=' + canvas.style.width + 'x' + canvas.style.height;
+                } else {
+                    msg += ' | no canvas found';
+                }
+                show('size', [msg]);
+            };
+            setTimeout(reportSizes, 4000);
+            setTimeout(reportSizes, 9000);
         }
 
         // The app needs WebAssembly with garbage collection (Safari 18.2+ on iPhone, recent Chrome).
