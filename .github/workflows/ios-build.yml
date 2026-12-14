@@ -109,6 +109,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      # A zipped simulator build can be run in the browser on https://appetize.io
+      # (no Mac needed). Download it from the run's "Artifacts".
+      - name: Package Simulator app (for Appetize.io)
+        run: |
+          cd build/sim/Build/Products/Debug-iphonesimulator
+          zip -qr "$GITHUB_WORKSPACE/RESOURCE-simulator.zip" *.app
+
+      - name: Upload the Simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: RESOURCE-simulator-app
+          path: RESOURCE-simulator.zip
+          retention-days: 14
+
       - name: Build unsigned iPhone app (.ipa)
         if: steps.firebase.outputs.real == 'true'
         run: |
