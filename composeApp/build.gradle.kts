@@ -124,3 +124,9 @@ dependencies {
     add("kspIosArm64", libs.androidx.room.compiler)
     add("kspIosSimulatorArm64", libs.androidx.room.compiler)
 }
+
+// Keep function names in the optimized web build so error reports (e.g. the ?debug panel on
+// iPhone) show where a crash happened instead of just numbers like wasm-function[2004].
+tasks.withType<org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenExec>().configureEach {
+    binaryenArgs.add("--debuginfo")
+}
