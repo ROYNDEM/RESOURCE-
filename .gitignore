@@ -16,3 +16,6 @@ local.properties
 
 # Firebase CLI deploy cache
 .firebase/
+
+# Kotlin 2.x per-project cache (metadata, error logs)
+.kotlin/
